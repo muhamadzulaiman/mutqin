@@ -1,6 +1,5 @@
 /* Mutqin Kelas: rekod guru dan murid.
-   Skrip pemilik app: kelas pemilik dan buku alamat kelas guru lain.
-   Tiada kata laluan atau kunci disimpan dalam bentuk asal. */
+   Semua data dalam satu Google Sheets milik pemilik skrip. Tiada kata laluan atau kunci disimpan dalam bentuk asal. */
 var NAMA_FAIL = 'Mutqin Kelas', ZON = 'Asia/Kuala_Lumpur';
 var HAD = { murid: 200, sekelas: 40, kelas: 6, minta: 15000, rekod: 400000, cebis: 45000 };
 var TAB = {
@@ -11,9 +10,23 @@ var TAB = {
   Murid: ['id', 'kelas', 'nama', 'status', 'kunci', 'ringkas', 'masa', 'vd', 'vg', 'juz', 'dicipta', 'tasmik'],
   RekodMurid: ['id'], RekodGuru: ['id']
 };
-var SIMPAN = PropertiesService.getScriptProperties();
+var FAIL_ = null, SIMPAN = PropertiesService.getScriptProperties();
 
 /* ----- Google Sheets ----- */
+function fail_() {
+  if (FAIL_) return FAIL_;
+  var id = SIMPAN.getProperty('FAIL');
+  if (id) return FAIL_ = SpreadsheetApp.openById(id);
+  var f = SpreadsheetApp.create(NAMA_FAIL);
+  f.setSpreadsheetTimeZone(ZON);
+  Object.keys(TAB).forEach(function (n, i) {
+    var s = i ? f.insertSheet(n) : f.getSheets()[0]; if (!i) s.setName(n);
+    s.getRange(1, 1, s.getMaxRows(), s.getMaxColumns()).setNumberFormat('@');
+    s.getRange(1, 1, 1, TAB[n].length).setValues([TAB[n]]).setFontWeight('bold'); s.setFrozenRows(1);
+  });
+  SIMPAN.setProperty('FAIL', f.getId());
+  return FAIL_ = f;
+}
 function tab_(n) { return fail_().getSheetByName(n); }
 function semua_(n) {
   // Semua baris sebagai objek, dengan nombor barisnya
@@ -94,19 +107,19 @@ var BUAT = {
   guruKeluar: function (d) { var g = guru_(d), h = cap_(d.t); g.kunci = g.kunci.split(',').filter(function (x) { return x !== h; }).join(','); tukar_('Guru', g, ['kunci']); return {}; },
   guruSemua: function (d) {
     var g = guru_(d), K = semua_('Kelas').filter(function (k) { return k.guru === g.id; }), id = K.map(function (k) { return k.id; });
-    return { nama: g.nama, dk: dk_(), had: HAD.murid, kelas: K.map(luarK_), murid: semua_('Murid').filter(function (m) { return id.indexOf(m.kelas) >= 0; }).map(luarM_) };
+    return { nama: g.nama, kelas: K.map(luarK_), murid: semua_('Murid').filter(function (m) { return id.indexOf(m.kelas) >= 0; }).map(luarM_) };
   },
   kelasBuat: function (d) {
     var g = guru_(d), n = nama_(d.nama, 40), K = semua_('Kelas'), kod; if (!n) throw salah_('nama');
     if (K.filter(function (k) { return k.guru === g.id; }).length >= HAD.kelas) throw salah_('hadKelas');
-    do { kod = kod_(6); } while (kodAda_(kod));
+    do { kod = kod_(6); } while (K.some(function (k) { return k.kod === kod; }));
     var k = { id: 'k' + kod_(8), guru: g.id, nama: n, kod: kod, buka: '1', jadual: '', dicipta: kini_() }; tambah_('Kelas', k); return { kelas: luarK_(k) };
   },
   kelasUbah: function (d) {
-    var g = guru_(d), k = kelasGuru_(g, d.k), M = [], kod;
+    var g = guru_(d), k = kelasGuru_(g, d.k), M = [];
     if (d.nama !== undefined) { k.nama = nama_(d.nama, 40) || k.nama; M.push('nama'); }
     if (d.buka !== undefined) { k.buka = d.buka ? '1' : '0'; M.push('buka'); }
-    if (d.kodBaru) { do { kod = kod_(6); } while (kodAda_(kod)); k.kod = kod; M.push('kod'); }
+    if (d.kodBaru) { k.kod = kod_(6); M.push('kod'); }
     if (d.jadual) { var j = JSON.stringify(d.jadual); if (j.length > 6000 || !d.jadual.tet || !juz_(d.jadual.tet.juz).length) throw salah_('jadual'); k.jadual = j; M.push('jadual'); }
     tukar_('Kelas', k, M); return { kelas: luarK_(k) };
   },
@@ -143,7 +156,7 @@ var BUAT = {
     tulis_('RekodGuru', m.id, d.g); m.vg = v + 1; if (/^\d{4}-\d\d-\d\d$/.test(d.tas || '')) m.tasmik = d.tas; tukar_('Murid', m, ['vg', 'tasmik']); return { vg: v + 1 };
   },
   /* ===== Murid ===== */
-  murSemak: function (d) { var u = arah_(d.kod); if (u) return { u: u }; var k = kelasKod_(d.kod); return { kelas: k.nama, guru: (satu_('Guru', 'id', k.guru) || {}).nama || '' }; },
+  murSemak: function (d) { var k = kelasKod_(d.kod); return { kelas: k.nama, guru: (satu_('Guru', 'id', k.guru) || {}).nama || '' }; },
   murSertai: function (d) {
     var k = kelasKod_(d.kod), n = nama_(d.nama), ada = semua_('Murid'), dalam = ada.filter(function (m) { return m.kelas === k.id; }); if (!n) throw salah_('nama');
     if (dalam.some(function (m) { return m.status === 'tunggu' && m.nama.toLowerCase() === n.toLowerCase(); })) throw salah_('namaAda');
@@ -170,6 +183,17 @@ function kelasKod_(kod) {
   var k = kod.length === 6 && satu_('Kelas', 'kod', kod); if (!k) { lagi(); throw salah_('kod'); } if (k.buka === '0') throw salah_('tutup'); return k;
 }
 
+/* ----- Status dan amaran kepada pemilik ----- */
+function status_() {
+  var n = { Guru: semua_('Guru').length, Kelas: semua_('Kelas').length, Murid: semua_('Murid').length }, b = (SIMPAN.getProperty('MINTA') || '').split('|'), minta = b[0] === hari_() ? +b[1] || 0 : 0;
+  var tahap = function (x, h) { return x >= h ? 'PENUH' : x >= h * .7 ? 'HAMPIR PENUH' : 'Selamat'; }, a = tahap(n.Murid, HAD.murid), c = tahap(minta, HAD.minta);
+  tab_('Status').getRange(2, 1, 6, 4).setValues([
+    ['Keadaan sekarang', a === 'Selamat' && c === 'Selamat' ? 'Selamat' : 'PERLU PINDAH SIMPANAN', '', a === 'Selamat' ? c : a], ['Murid', String(n.Murid), String(HAD.murid), a], ['Kelas', String(n.Kelas), '', ''], ['Guru', String(n.Guru), '', ''], ['Permintaan hari ini', String(minta), String(HAD.minta), c], ['Dikemas kini', kini_(), '', '']]);
+  var w = a !== 'Selamat' ? a : c; if (w !== 'Selamat' && SIMPAN.getProperty('AMARAN') !== w + hari_()) {
+    SIMPAN.setProperty('AMARAN', w + hari_());
+    try { MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Mutqin Kelas: ' + w, 'Murid: ' + n.Murid + ' daripada ' + HAD.murid + '\nPermintaan hari ini: ' + minta + ' daripada ' + HAD.minta + '\n\nMurid sedia ada masih berfungsi. Pertimbangkan pindah simpanan sebelum menambah guru.\n\n' + fail_().getUrl()); } catch (e) {}
+  }
+}
 function kiraMinta_() {
   var h = hari_(), b = (SIMPAN.getProperty('MINTA') || '').split('|'), n = b[0] === h ? +b[1] || 0 : 0; if (n >= HAD.minta) throw salah_('sibuk');
   SIMPAN.setProperty('MINTA', h + '|' + (n + 1)); return n + 1;
@@ -185,25 +209,27 @@ function doPost(e) {
   } catch (x) { return jawab_({ ok: false, sebab: x.sebab || 'ralat' }); }
   finally { try { SpreadsheetApp.flush(); kunci.releaseLock(); } catch (y) {} }
 }
+function doGet() { return ContentService.createTextOutput('Mutqin Kelas: sedia.'); }
 
-/* ================= PUSAT: hanya dalam skrip pemilik app =================
-   Buku alamat: kod kelas -> Sheets guru. Tiada nama guru, nama murid atau rekod disimpan di sini. */
-TAB.Alamat = ['kod', 'skrip', 'kunci', 'tarikh'];
-var FAIL_ = null;
-function helai_(f, s, n) { s.getRange(1, 1, s.getMaxRows(), s.getMaxColumns()).setNumberFormat('@'); s.getRange(1, 1, 1, TAB[n].length).setValues([TAB[n]]).setFontWeight('bold'); s.setFrozenRows(1); }
-function fail_() {
-  if (FAIL_) return FAIL_;
-  var id = SIMPAN.getProperty('FAIL'), f = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.create(NAMA_FAIL);
-  if (!id) { f.setSpreadsheetTimeZone(ZON); f.getSheets()[0].setName('Status'); helai_(f, f.getSheets()[0], 'Status'); }
-  Object.keys(TAB).forEach(function (n) { if (!f.getSheetByName(n)) helai_(f, f.insertSheet(n), n); });
-  if (!id) SIMPAN.setProperty('FAIL', f.getId());
-  return FAIL_ = f;
+/* Jalankan sekali dari editor: menyediakan Sheets dan satu kod jemputan guru */
+function sedia() {
+  fail_(); lada_(); if (!semua_('Jemputan').length) tambah_('Jemputan', { Kod: 'GURU-' + kod_(6), 'Untuk siapa': 'Kawan pertama', 'Diguna oleh': '', Tarikh: '' }); status_();
 }
-function dk_() { return ''; }
-function kodAda_(kod) { return !!(satu_('Kelas', 'kod', kod) || satu_('Alamat', 'kod', kod)); }
-function arah_(kod) { var a = satu_('Alamat', 'kod', String(kod || '').toUpperCase().replace(/[^A-Z0-9]/g, '')); return a ? a.skrip : ''; }
+/* Jalankan bila mahu menjemput seorang guru lagi. Kod baharu muncul dalam tab Jemputan */
+function jemputBaharu() { tambah_('Jemputan', { Kod: 'GURU-' + kod_(6), 'Untuk siapa': '', 'Diguna oleh': '', Tarikh: '' }); }
+/* Buku alamat: kod kelas -> skrip dalam Sheets guru sendiri. Tiada nama guru, nama murid atau rekod disimpan di sini. */
+TAB.Alamat = ['kod', 'skrip', 'kunci', 'tarikh'];
+function sediaAlamat_() {
+  var f = fail_(); if (f.getSheetByName('Alamat')) return; var s = f.insertSheet('Alamat');
+  s.getRange(1, 1, s.getMaxRows(), s.getMaxColumns()).setNumberFormat('@'); s.getRange(1, 1, 1, 4).setValues([TAB.Alamat]).setFontWeight('bold'); s.setFrozenRows(1);
+}
+var semakLama_ = BUAT.murSemak;
+BUAT.murSemak = function (d) {
+  sediaAlamat_(); var a = satu_('Alamat', 'kod', String(d.kod || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
+  return a ? { u: a.skrip } : semakLama_(d);
+};
 BUAT.arahSimpan = function (d) {
-  var lagi = cuba_('arah', 300, 21600), kod = String(d.kod || ''), u = String(d.u || ''), k = String(d.dk || '');
+  sediaAlamat_(); var lagi = cuba_('arah', 300, 21600), kod = String(d.kod || ''), u = String(d.u || ''), k = String(d.dk || '');
   if (!/^[A-Z2-9]{6}$/.test(kod) || !/^[\w-]{40,120}$/.test(u) || !/^[0-9a-f]{64}$/.test(k)) throw salah_('kosong');
   var a = satu_('Alamat', 'kod', kod), h = cap_(k);
   if (a) { if (a.kunci !== h) throw salah_('kodAda'); if (a.skrip !== u) { a.skrip = u; tukar_('Alamat', a, ['skrip']); } return {}; }
@@ -211,23 +237,7 @@ BUAT.arahSimpan = function (d) {
   if (semua_('Alamat').length >= 3000) throw salah_('penuh');
   lagi(); tambah_('Alamat', { kod: kod, skrip: u, kunci: h, tarikh: hari_() }); return {};
 };
-BUAT.arahPadam = function (d) { var a = satu_('Alamat', 'kod', String(d.kod || '')); if (a && a.kunci === cap_(String(d.dk || ''))) buang_('Alamat', 'kod', a.kod); return {}; };
-/* ----- Status dan amaran kepada pemilik ----- */
-function status_() {
-  var n = { Guru: semua_('Guru').length, Kelas: semua_('Kelas').length, Murid: semua_('Murid').length }, b = (SIMPAN.getProperty('MINTA') || '').split('|'), minta = b[0] === hari_() ? +b[1] || 0 : 0;
-  var tahap = function (x, h) { return x >= h ? 'PENUH' : x >= h * .7 ? 'HAMPIR PENUH' : 'Selamat'; }, a = tahap(n.Murid, HAD.murid), c = tahap(minta, HAD.minta);
-  tab_('Status').getRange(2, 1, 6, 4).setValues([
-    ['Keadaan sekarang', a === 'Selamat' && c === 'Selamat' ? 'Selamat' : 'PERLU PINDAH SIMPANAN', '', a === 'Selamat' ? c : a], ['Murid', String(n.Murid), String(HAD.murid), a], ['Kelas', String(n.Kelas), '', ''], ['Guru', String(n.Guru), '', ''], ['Permintaan hari ini', String(minta), String(HAD.minta), c], ['Dikemas kini', kini_(), '', '']]);
-  var w = a !== 'Selamat' ? a : c; if (w !== 'Selamat' && SIMPAN.getProperty('AMARAN') !== w + hari_()) {
-    SIMPAN.setProperty('AMARAN', w + hari_());
-    try { MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Mutqin Kelas: ' + w, 'Murid: ' + n.Murid + ' daripada ' + HAD.murid + '\nPermintaan hari ini: ' + minta + ' daripada ' + HAD.minta + '\n\nMurid sedia ada masih berfungsi. Pertimbangkan pindah simpanan sebelum menambah guru.\n\n' + fail_().getUrl()); } catch (e) {}
-  }
-}
-function doGet() { return ContentService.createTextOutput('Mutqin Kelas: sedia.'); }
-
-/* Jalankan sekali dari editor: menyediakan Sheets dan satu kod jemputan guru */
-function sedia() {
-  fail_(); lada_(); if (!semua_('Jemputan').length) tambah_('Jemputan', { Kod: 'GURU-' + kod_(6), 'Untuk siapa': '', 'Diguna oleh': '', Tarikh: '' }); status_();
-}
-/* Kod baharu muncul dalam tab Jemputan */
-function jemputBaharu() { tambah_('Jemputan', { Kod: 'GURU-' + kod_(6), 'Untuk siapa': '', 'Diguna oleh': '', Tarikh: '' }); }
+BUAT.arahPadam = function (d) {
+  sediaAlamat_(); var a = satu_('Alamat', 'kod', String(d.kod || ''));
+  if (a && a.kunci === cap_(String(d.dk || ''))) buang_('Alamat', 'kod', a.kod); return {};
+};

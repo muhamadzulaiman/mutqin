@@ -55,7 +55,7 @@ function salah_(s) { var e = new Error(s); e.sebab = s; return e; }
 function kini_() { return Utilities.formatDate(new Date(), ZON, 'yyyy-MM-dd HH:mm'); }
 function hari_() { return kini_().slice(0, 10); }
 function cuba_(k, had, saat) { var c = CacheService.getScriptCache(), n = Number(c.get(k)) || 0; if (n >= had) throw salah_('sekat'); return function () { c.put(k, String(n + 1), saat); }; }
-function nama_(x, n) { return String(x || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n || 24); }
+function nama_(x, n) { return String(x || '').replace(/[\x00-\x1f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n || 24); }
 
 function guru_(d) {
   var h = d.t && cap_(d.t), g = h && semua_('Guru').filter(function (o) { return o.kunci.split(',').indexOf(h) >= 0; })[0];
@@ -143,7 +143,7 @@ var BUAT = {
     tulis_('RekodGuru', m.id, d.g); m.vg = v + 1; if (/^\d{4}-\d\d-\d\d$/.test(d.tas || '')) m.tasmik = d.tas; tukar_('Murid', m, ['vg', 'tasmik']); return { vg: v + 1 };
   },
   /* ===== Murid ===== */
-  murSemak: function (d) { var u = arah_(d.kod); if (u) return { u: u }; var k = kelasKod_(d.kod); return { kelas: k.nama, guru: (satu_('Guru', 'id', k.guru) || {}).nama || '' }; },
+  murSemak: function (d) { var k = kelasKod_(d.kod); return { kelas: k.nama, guru: (satu_('Guru', 'id', k.guru) || {}).nama || '' }; },
   murSertai: function (d) {
     var k = kelasKod_(d.kod), n = nama_(d.nama), ada = semua_('Murid'), dalam = ada.filter(function (m) { return m.kelas === k.id; }); if (!n) throw salah_('nama');
     if (dalam.some(function (m) { return m.status === 'tunggu' && m.nama.toLowerCase() === n.toLowerCase(); })) throw salah_('namaAda');
@@ -199,7 +199,6 @@ function fail_() {
 }
 function dk_() { var k = SIMPAN.getProperty('DK'); if (!k) { k = rawak_(); SIMPAN.setProperty('DK', k); } return k; }
 function kodAda_(kod) { return !!satu_('Kelas', 'kod', kod); }
-function arah_() { return ''; }
 /* ----- Status ----- */
 function status_() {
   var n = { Guru: semua_('Guru').length, Kelas: semua_('Kelas').length, Murid: semua_('Murid').length }, b = (SIMPAN.getProperty('MINTA') || '').split('|'), minta = b[0] === hari_() ? +b[1] || 0 : 0;
