@@ -1,0 +1,236 @@
+/* Mutqin Kelas: rekod guru dan murid.
+   Skrip ini milik anda. Semua data disimpan dalam Sheets ini sahaja.
+   Tiada kata laluan atau kunci disimpan dalam bentuk asal. */
+var NAMA_FAIL = 'Mutqin Kelas', ZON = 'Asia/Kuala_Lumpur';
+var HAD = { murid: 200, sekelas: 40, kelas: 6, minta: 15000, rekod: 400000, cebis: 45000 };
+var TAB = {
+  Status: ['Perkara', 'Jumlah', 'Had', 'Keadaan'],
+  Jemputan: ['Kod', 'Untuk siapa', 'Diguna oleh', 'Tarikh'],
+  Guru: ['id', 'pengguna', 'nama', 'garam', 'cincang', 'kunci', 'dicipta', 'akhir'],
+  Kelas: ['id', 'guru', 'nama', 'kod', 'buka', 'jadual', 'dicipta'],
+  Murid: ['id', 'kelas', 'nama', 'status', 'kunci', 'ringkas', 'masa', 'vd', 'vg', 'juz', 'dicipta', 'tasmik'],
+  RekodMurid: ['id'], RekodGuru: ['id']
+};
+var SIMPAN = PropertiesService.getScriptProperties();
+
+/* ----- Google Sheets ----- */
+function tab_(n) { return fail_().getSheetByName(n); }
+function semua_(n) {
+  // Semua baris sebagai objek, dengan nombor barisnya
+  var v = tab_(n).getDataRange().getValues(), k = TAB[n];
+  return v.slice(1).map(function (r, i) { var o = { _: i + 2 }; k.forEach(function (x, j) { o[x] = r[j] === undefined ? '' : String(r[j]); }); return o; }).filter(function (o) { return o[k[0]] !== ''; });
+}
+function satu_(n, medan, nilai) { return nilai ? semua_(n).filter(function (o) { return o[medan] === nilai; })[0] || null : null; }
+function tambah_(n, o) { tab_(n).appendRow(TAB[n].map(function (k) { return teks_(o[k]); })); }
+function tukar_(n, o, medan) { var s = tab_(n); medan.forEach(function (k) { s.getRange(o._, TAB[n].indexOf(k) + 1).setValue(teks_(o[k])); }); }
+function buang_(n, medan, nilai) { var s = tab_(n); semua_(n).filter(function (o) { return o[medan] === nilai; }).reverse().forEach(function (o) { s.deleteRow(o._); }); }
+// Teks daripada orang luar disimpan sebagai teks biasa, bukan formula
+function teks_(x) { x = String(x === undefined || x === null ? '' : x); return /^[=+\-@\t\r]/.test(x) ? ' ' + x : x; }
+function baca_(n, id) {
+  var s = tab_(n), v = s.getLastRow() > 1 ? s.getRange(2, 1, s.getLastRow() - 1, 1).getValues() : [], i = v.map(function (r) { return String(r[0]); }).indexOf(id);
+  if (i < 0) return null;
+  var t = s.getRange(i + 2, 2, 1, Math.max(1, s.getLastColumn() - 1)).getValues()[0].map(function (x) { return String(x); }).join('');
+  return t ? JSON.parse(t) : null;
+}
+function tulis_(n, id, o) {
+  var t = JSON.stringify(o); if (t.length > HAD.rekod) throw salah_('besar');
+  var s = tab_(n), c = [], v = s.getLastRow() > 1 ? s.getRange(2, 1, s.getLastRow() - 1, 1).getValues() : [], i = v.map(function (r) { return String(r[0]); }).indexOf(id), b = i < 0 ? s.getLastRow() + 1 : i + 2;
+  for (var a = 0; a < t.length; a += HAD.cebis) c.push(t.slice(a, a + HAD.cebis));
+  // Cebisan yang bermula dengan tanda formula dielak dengan menganjakkan potongan
+  for (a = 1; a < c.length; a++) while (/^[=+\-@'\s]/.test(c[a]) && c[a - 1].length) { c[a] = c[a - 1].slice(-1) + c[a]; c[a - 1] = c[a - 1].slice(0, -1); }
+  var L = Math.max(s.getLastColumn(), c.length + 1); while (c.length < L - 1) c.push('');
+  if (b > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), 50);
+  if (L > s.getMaxColumns()) s.insertColumnsAfter(s.getMaxColumns(), L - s.getMaxColumns());
+  s.getRange(b, 1, 1, L).setNumberFormat('@').setValues([[id].concat(c)]);
+}
+
+/* ----- Kunci dan kata laluan ----- */
+function hex_(b) { return b.map(function (x) { return ('0' + (x & 255).toString(16)).slice(-2); }).join(''); }
+function cap_(t) { return hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(t), Utilities.Charset.UTF_8)); }
+function rawak_() { return cap_(Utilities.getUuid() + Utilities.getUuid() + Date.now()); }
+function lada_() { var l = SIMPAN.getProperty('LADA'); if (!l) { l = rawak_(); SIMPAN.setProperty('LADA', l); } return l; }
+function cincang_(kata, garam) { var h = garam + '|' + kata + '|' + lada_(); for (var i = 0; i < 600; i++) h = cap_(h + garam); return h; }
+function kod_(n) { var A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', h = rawak_(), o = ''; for (var i = 0; i < n; i++) o += A.charAt(parseInt(h.substr(i * 4, 4), 16) % A.length); return o; }
+function salah_(s) { var e = new Error(s); e.sebab = s; return e; }
+function kini_() { return Utilities.formatDate(new Date(), ZON, 'yyyy-MM-dd HH:mm'); }
+function hari_() { return kini_().slice(0, 10); }
+function cuba_(k, had, saat) { var c = CacheService.getScriptCache(), n = Number(c.get(k)) || 0; if (n >= had) throw salah_('sekat'); return function () { c.put(k, String(n + 1), saat); }; }
+function nama_(x, n) { return String(x || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n || 24); }
+
+function guru_(d) {
+  var h = d.t && cap_(d.t), g = h && semua_('Guru').filter(function (o) { return o.kunci.split(',').indexOf(h) >= 0; })[0];
+  if (!g) throw salah_('kunci'); return g;
+}
+function kelasGuru_(g, id) { var k = satu_('Kelas', 'id', String(id || '')); if (!k || k.guru !== g.id) throw salah_('tiada'); return k; }
+function muridGuru_(g, id) { var m = satu_('Murid', 'id', String(id || '')); if (!m) throw salah_('tiada'); kelasGuru_(g, m.kelas); return m; }
+function muridKunci_(d) { var h = d.t && cap_(d.t), m = h && satu_('Murid', 'kunci', h); if (!m) throw salah_('kunci'); return m; }
+function buka1_(s) { try { return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+function juz_(L) { return Array.isArray(L) ? L.map(Number).filter(function (j, i, a) { return j % 1 === 0 && j > 0 && j < 31 && a.indexOf(j) === i; }).sort(function (a, b) { return a - b; }) : []; }
+function kunciBaru_(g) { var t = rawak_(), L = g.kunci ? g.kunci.split(',') : []; L.push(cap_(t)); g.kunci = L.slice(-5).join(','); return t; }
+function luarM_(m) { return { id: m.id, k: m.kelas, nama: m.nama, s: m.status, tel: !!m.kunci, r: buka1_(m.ringkas), masa: m.masa, vd: +m.vd || 0, vg: +m.vg || 0, juz: buka1_(m.juz) || [], tas: m.tasmik || '' }; }
+function luarK_(k) { return { id: k.id, nama: k.nama, kod: k.kod, buka: k.buka !== '0', jadual: buka1_(k.jadual) }; }
+
+var BUAT = {
+  /* ===== Guru ===== */
+  guruDaftar: function (d) {
+    var lagi = cuba_('jemputan', 40, 900), kod = String(d.kod || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), j = semua_('Jemputan').filter(function (o) { return o.Kod.toUpperCase().replace(/[^A-Z0-9]/g, '') === kod; })[0];
+    if (!kod || !j || j['Diguna oleh']) { lagi(); throw salah_('kod'); }
+    var p = String(d.pengguna || '').toLowerCase().trim(), kata = String(d.kata || ''), nama = nama_(d.nama, 40);
+    if (!/^[a-z0-9._]{3,20}$/.test(p)) throw salah_('pengguna'); if (kata.length < 8 || kata.length > 100) throw salah_('kata');
+    // Lupa kata laluan: pemilik menulis RESET dan nama pengguna dalam lajur "Untuk siapa"
+    var rs = /^RESET\s+(\S+)$/i.exec(j['Untuk siapa'].trim()), lama = rs && satu_('Guru', 'pengguna', rs[1].toLowerCase());
+    if (rs) { if (!lama || lama.pengguna !== p) throw salah_('pengguna'); lama.garam = rawak_(); lama.cincang = cincang_(kata, lama.garam); lama.kunci = ''; var t0 = kunciBaru_(lama); tukar_('Guru', lama, ['garam', 'cincang', 'kunci']); j['Diguna oleh'] = lama.nama; j.Tarikh = kini_(); tukar_('Jemputan', j, ['Diguna oleh', 'Tarikh']); return { t: t0, nama: lama.nama }; }
+    if (!nama) throw salah_('nama');
+    if (satu_('Guru', 'pengguna', p)) throw salah_('penggunaAda');
+    var g = { id: 'g' + kod_(8), pengguna: p, nama: nama, garam: rawak_(), kunci: '', dicipta: kini_(), akhir: kini_() }; g.cincang = cincang_(kata, g.garam); var t = kunciBaru_(g);
+    tambah_('Guru', g); j['Diguna oleh'] = nama; j.Tarikh = kini_(); tukar_('Jemputan', j, ['Diguna oleh', 'Tarikh']);
+    status_(); return { t: t, nama: nama };
+  },
+  guruMasuk: function (d) {
+    var p = String(d.pengguna || '').toLowerCase().trim(), lagi = cuba_('masuk_' + p.slice(0, 40), 8, 900), g = satu_('Guru', 'pengguna', p);
+    if (!g || cincang_(String(d.kata || ''), g.garam) !== g.cincang) { lagi(); throw salah_('masuk'); }
+    var t = kunciBaru_(g); g.akhir = kini_(); tukar_('Guru', g, ['kunci', 'akhir']); return { t: t, nama: g.nama };
+  },
+  guruKeluar: function (d) { var g = guru_(d), h = cap_(d.t); g.kunci = g.kunci.split(',').filter(function (x) { return x !== h; }).join(','); tukar_('Guru', g, ['kunci']); return {}; },
+  guruSemua: function (d) {
+    var g = guru_(d), K = semua_('Kelas').filter(function (k) { return k.guru === g.id; }), id = K.map(function (k) { return k.id; });
+    return { nama: g.nama, dk: dk_(), had: HAD.murid, kelas: K.map(luarK_), murid: semua_('Murid').filter(function (m) { return id.indexOf(m.kelas) >= 0; }).map(luarM_) };
+  },
+  kelasBuat: function (d) {
+    var g = guru_(d), n = nama_(d.nama, 40), K = semua_('Kelas'), kod; if (!n) throw salah_('nama');
+    if (K.filter(function (k) { return k.guru === g.id; }).length >= HAD.kelas) throw salah_('hadKelas');
+    do { kod = kod_(6); } while (kodAda_(kod));
+    var k = { id: 'k' + kod_(8), guru: g.id, nama: n, kod: kod, buka: '1', jadual: '', dicipta: kini_() }; tambah_('Kelas', k); return { kelas: luarK_(k) };
+  },
+  kelasUbah: function (d) {
+    var g = guru_(d), k = kelasGuru_(g, d.k), M = [], kod;
+    if (d.nama !== undefined) { k.nama = nama_(d.nama, 40) || k.nama; M.push('nama'); }
+    if (d.buka !== undefined) { k.buka = d.buka ? '1' : '0'; M.push('buka'); }
+    if (d.kodBaru) { do { kod = kod_(6); } while (kodAda_(kod)); k.kod = kod; M.push('kod'); }
+    if (d.jadual) { var j = JSON.stringify(d.jadual); if (j.length > 6000 || !d.jadual.tet || !juz_(d.jadual.tet.juz).length) throw salah_('jadual'); k.jadual = j; M.push('jadual'); }
+    tukar_('Kelas', k, M); return { kelas: luarK_(k) };
+  },
+  kelasPadam: function (d) {
+    var g = guru_(d), k = kelasGuru_(g, d.k); semua_('Murid').filter(function (m) { return m.kelas === k.id; }).forEach(function (m) { buang_('RekodMurid', 'id', m.id); buang_('RekodGuru', 'id', m.id); });
+    buang_('Murid', 'kelas', k.id); buang_('Kelas', 'id', k.id); status_(); return {};
+  },
+  muridTambah: function (d) {
+    var g = guru_(d), k = kelasGuru_(g, d.k), ada = semua_('Murid'), dalam = ada.filter(function (m) { return m.kelas === k.id; }), o = [], sama = [];
+    (Array.isArray(d.nama) ? d.nama : []).slice(0, 60).forEach(function (x) {
+      x = nama_(x); if (!x) return; if (dalam.some(function (m) { return m.nama.toLowerCase() === x.toLowerCase(); })) return sama.push(x);
+      if (dalam.length >= HAD.sekelas) throw salah_('hadSekelas'); if (ada.length + o.length >= HAD.murid) throw salah_('penuh');
+      var m = { id: 'm' + kod_(10), kelas: k.id, nama: x, status: 'aktif', kunci: '', ringkas: '', masa: '', vd: '0', vg: '0', juz: '', dicipta: kini_() }; tambah_('Murid', m); dalam.push(m); o.push(luarM_(m));
+    }); status_(); return { murid: o, sama: sama };
+  },
+  muridSah: function (d) { var g = guru_(d), o = []; (d.id || []).slice(0, 60).forEach(function (i) { var m = muridGuru_(g, i); if (m.status === 'tunggu') { m.status = 'aktif'; tukar_('Murid', m, ['status']); } o.push(luarM_(m)); }); return { murid: o }; },
+  // Telefon baharu, atau murid yang namanya sudah dimasukkan guru: kunci telefon dipindahkan ke rekod sedia ada
+  muridSambung: function (d) {
+    var g = guru_(d), a = muridGuru_(g, d.tunggu), b = muridGuru_(g, d.asal); if (a.status !== 'tunggu' || b.status !== 'aktif' || a.kelas !== b.kelas) throw salah_('tiada');
+    b.kunci = a.kunci; if (!b.juz) b.juz = a.juz; tukar_('Murid', b, ['kunci', 'juz']); buang_('Murid', 'id', a.id); status_(); return { murid: luarM_(b) };
+  },
+  muridUbah: function (d) {
+    var g = guru_(d), m = muridGuru_(g, d.id), M = [];
+    if (d.nama !== undefined) { var n = nama_(d.nama); if (n && semua_('Murid').some(function (x) { return x.kelas === m.kelas && x.id !== m.id && x.nama.toLowerCase() === n.toLowerCase(); })) throw salah_('namaAda'); m.nama = n || m.nama; M.push('nama'); }
+    if (d.juz !== undefined) { m.juz = JSON.stringify(juz_(d.juz)); M.push('juz'); }
+    if (d.putus) { m.kunci = ''; M.push('kunci'); }
+    tukar_('Murid', m, M); return { murid: luarM_(m) };
+  },
+  muridPadam: function (d) { var g = guru_(d), m = muridGuru_(g, d.id); ['RekodMurid', 'RekodGuru', 'Murid'].forEach(function (n) { buang_(n, 'id', m.id); }); status_(); return {}; },
+  muridAmbil: function (d) { var g = guru_(d), m = muridGuru_(g, d.id); return { murid: luarM_(m), d: baca_('RekodMurid', m.id), g: baca_('RekodGuru', m.id) }; },
+  guruSimpan: function (d) {
+    var g = guru_(d), m = muridGuru_(g, d.id), v = +m.vg || 0; if (!d.g || typeof d.g !== 'object') throw salah_('kosong');
+    if (v !== d.vg) return { lama: 1, vg: v, g: baca_('RekodGuru', m.id) };   // telefon guru yang lain sudah mengubahnya: gabung dahulu
+    tulis_('RekodGuru', m.id, d.g); m.vg = v + 1; if (/^\d{4}-\d\d-\d\d$/.test(d.tas || '')) m.tasmik = d.tas; tukar_('Murid', m, ['vg', 'tasmik']); return { vg: v + 1 };
+  },
+  /* ===== Murid ===== */
+  murSemak: function (d) { var u = arah_(d.kod); if (u) return { u: u }; var k = kelasKod_(d.kod); return { kelas: k.nama, guru: (satu_('Guru', 'id', k.guru) || {}).nama || '' }; },
+  murSertai: function (d) {
+    var k = kelasKod_(d.kod), n = nama_(d.nama), ada = semua_('Murid'), dalam = ada.filter(function (m) { return m.kelas === k.id; }); if (!n) throw salah_('nama');
+    if (dalam.some(function (m) { return m.status === 'tunggu' && m.nama.toLowerCase() === n.toLowerCase(); })) throw salah_('namaAda');
+    if (dalam.length >= HAD.sekelas + 10) throw salah_('hadSekelas'); if (ada.length >= HAD.murid) throw salah_('penuh');
+    var t = rawak_(), m = { id: 'm' + kod_(10), kelas: k.id, nama: n, status: 'tunggu', kunci: cap_(t), ringkas: '', masa: kini_(), vd: '0', vg: '0', juz: JSON.stringify(juz_(d.juz)), dicipta: kini_() };
+    tambah_('Murid', m); status_(); return { t: t, kelas: k.nama, guru: (satu_('Guru', 'id', k.guru) || {}).nama || '' };
+  },
+  murSegerak: function (d) {
+    var m = muridKunci_(d); if (m.status !== 'aktif') return { s: m.status };
+    var k = satu_('Kelas', 'id', m.kelas), g = k && satu_('Guru', 'id', k.guru), o = { s: 'aktif', id: m.id, nama: m.nama, kelas: k ? k.nama : '', guru: g ? g.nama : '', jadual: k ? buka1_(k.jadual) : null, juz: buka1_(m.juz) || [], vg: +m.vg || 0, vd: +m.vd || 0 }, M = [];
+    if (d.d && typeof d.d === 'object') {
+      if (d.vd !== o.vd && o.vd) { o.lama = 1; o.d = baca_('RekodMurid', m.id); }   // rekod di sini lebih baharu: telefon menggabungkan dahulu
+      else { tulis_('RekodMurid', m.id, d.d); m.vd = o.vd = o.vd + 1; M.push('vd'); }
+    } else if (d.perlu) o.d = baca_('RekodMurid', m.id);
+    if (d.r && !o.lama) { var r = JSON.stringify(d.r); if (r.length < 1500) { m.ringkas = r; M.push('ringkas'); } }
+    m.masa = kini_(); M.push('masa'); tukar_('Murid', m, M);
+    if (d.vg !== o.vg) o.g = baca_('RekodGuru', m.id);
+    return o;
+  },
+  murKeluar: function (d) { var m = muridKunci_(d); if (m.status === 'tunggu') buang_('Murid', 'id', m.id); else { m.kunci = ''; tukar_('Murid', m, ['kunci']); } return {}; }
+};
+function kelasKod_(kod) {
+  var lagi = cuba_('kod', 200, 600); kod = String(kod || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  var k = kod.length === 6 && satu_('Kelas', 'kod', kod); if (!k) { lagi(); throw salah_('kod'); } if (k.buka === '0') throw salah_('tutup'); return k;
+}
+
+function kiraMinta_() {
+  var h = hari_(), b = (SIMPAN.getProperty('MINTA') || '').split('|'), n = b[0] === h ? +b[1] || 0 : 0; if (n >= HAD.minta) throw salah_('sibuk');
+  SIMPAN.setProperty('MINTA', h + '|' + (n + 1)); return n + 1;
+}
+function jawab_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function doPost(e) {
+  var kunci = LockService.getScriptLock();
+  try {
+    var d = JSON.parse(e.postData.contents); if (!d || d.app !== 'mutqin-kelas' || !BUAT.hasOwnProperty(d.a)) return jawab_({ ok: false, sebab: 'kosong' });
+    if (e.postData.contents.length > HAD.rekod + 20000) return jawab_({ ok: false, sebab: 'besar' });
+    if (!kunci.tryLock(20000)) return jawab_({ ok: false, sebab: 'sibuk' });
+    var n = kiraMinta_(), o = BUAT[d.a](d) || {}; if (n % 50 === 0) status_(); o.ok = true; return jawab_(o);
+  } catch (x) { return jawab_({ ok: false, sebab: x.sebab || 'ralat' }); }
+  finally { try { SpreadsheetApp.flush(); kunci.releaseLock(); } catch (y) {} }
+}
+
+/* ================= SHEETS GURU SENDIRI =================
+   Skrip ini hanya boleh membuka Sheets ini sahaja. Ia tidak boleh membaca fail lain dalam Google Drive anda. */
+var APP = 'https://muhamadzulaiman.github.io/mutqin/';
+TAB.Jemputan = ['Kod', 'Untuk siapa', 'Diguna oleh', 'Tarikh', 'Pautan'];
+var FAIL_ = null;
+function helai_(f, s, n) { s.getRange(1, 1, s.getMaxRows(), s.getMaxColumns()).setNumberFormat('@'); s.getRange(1, 1, 1, TAB[n].length).setValues([TAB[n]]).setFontWeight('bold'); s.setFrozenRows(1); }
+function fail_() {
+  if (FAIL_) return FAIL_; var f = SpreadsheetApp.getActiveSpreadsheet();
+  Object.keys(TAB).forEach(function (n) { if (!f.getSheetByName(n)) helai_(f, f.insertSheet(n), n); });
+  return FAIL_ = f;
+}
+function dk_() { var k = SIMPAN.getProperty('DK'); if (!k) { k = rawak_(); SIMPAN.setProperty('DK', k); } return k; }
+function kodAda_(kod) { return !!satu_('Kelas', 'kod', kod); }
+function arah_() { return ''; }
+/* ----- Status ----- */
+function status_() {
+  var n = { Guru: semua_('Guru').length, Kelas: semua_('Kelas').length, Murid: semua_('Murid').length }, b = (SIMPAN.getProperty('MINTA') || '').split('|'), minta = b[0] === hari_() ? +b[1] || 0 : 0;
+  var tahap = function (x, h) { return x >= h ? 'PENUH' : x >= h * .7 ? 'HAMPIR PENUH' : 'Selamat'; }, a = tahap(n.Murid, HAD.murid), c = tahap(minta, HAD.minta);
+  tab_('Status').getRange(2, 1, 6, 4).setValues([
+    ['Keadaan sekarang', a === 'Selamat' && c === 'Selamat' ? 'Selamat' : 'HAMPIR ATAU SUDAH PENUH', '', a === 'Selamat' ? c : a], ['Murid', String(n.Murid), String(HAD.murid), a], ['Kelas', String(n.Kelas), '', ''], ['Guru', String(n.Guru), '', ''], ['Permintaan hari ini', String(minta), String(HAD.minta), c], ['Dikemas kini', kini_(), '', '']]);
+}
+function kodJemput_(untuk) {
+  var u = SIMPAN.getProperty('ALAMAT'), k = 'GURU-' + kod_(6), o = { Kod: k, 'Untuk siapa': untuk, 'Diguna oleh': '', Tarikh: '', Pautan: u ? APP + (/^RESET/.test(untuk) ? '#r=' : '#g=') + u + '.' + k.slice(5) : '' }; tambah_('Jemputan', o); return o;
+}
+
+/* Halaman yang dibuka selepas Deploy: menyambungkan Sheets ini kepada app */
+function doGet() {
+  var kunci = LockService.getScriptLock(), t, b, p, m = /\/s\/([\w-]+)\/(exec|dev)/.exec(ScriptApp.getService().getUrl() || '');
+  try {
+    kunci.waitLock(20000); fail_(); lada_(); dk_();
+    if (!m || m[2] !== 'exec') { t = 'Pautan ini belum betul'; b = 'Guna pautan Web app yang diberi selepas Deploy. Hujungnya /exec.'; }
+    else {
+      SIMPAN.setProperty('ALAMAT', m[1]);
+      if (semua_('Guru').length) { t = 'Sheets ini sudah disambungkan'; b = 'Buka app dan log masuk dengan nama pengguna anda.'; p = APP + '#g=' + m[1]; }
+      else { var j = semua_('Jemputan').filter(function (o) { return !o['Diguna oleh'] && o.Pautan.indexOf(m[1]) > 0; })[0] || kodJemput_('Guru pertama'); t = 'Sheets anda sudah sedia'; b = 'Langkah terakhir: buka app dan cipta akaun guru. Jika app ada di telefon lain, hantar pautan di bawah kepada diri sendiri.'; p = j.Pautan; }
+      status_();
+    }
+  } catch (e) { t = 'Belum siap'; b = 'Muat semula halaman ini sekejap lagi.'; }
+  finally { try { SpreadsheetApp.flush(); kunci.releaseLock(); } catch (y) {} }
+  return HtmlService.createHtmlOutput('<div style="font:16px/1.5 system-ui,sans-serif;color:#2B1622;max-width:420px;margin:12vh auto 0;padding:0 24px"><h1 style="font-size:24px;margin:0 0 8px">' + t + '</h1><p style="margin:0 0 24px">' + b + '</p>' +
+    (p ? '<a target="_top" href="' + p + '" style="display:block;background:#4A1736;color:#fff;text-align:center;text-decoration:none;padding:14px;border-radius:10px;font-weight:600">Buka Mutqin</a><p style="margin:24px 0 6px;font-size:14px">Pautan untuk telefon lain</p><textarea readonly rows="4" style="width:100%;box-sizing:border-box;font:13px/1.4 monospace;padding:10px;border:1px solid #998;border-radius:8px">' + p + '</textarea><p style="font-size:14px">Jangan kongsi pautan ini dengan murid.</p>' : '') + '</div>')
+    .setTitle('Mutqin Kelas').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+function onOpen() { SpreadsheetApp.getActiveSpreadsheet().addMenu('Mutqin', [{ name: 'Lupa kata laluan', functionName: 'lupaKataLaluan' }, { name: 'Jemput guru lain ke Sheets ini', functionName: 'jemputGuru' }]); }
+function tunjuk_(teks) { var f = fail_(); f.setActiveSheet(tab_('Jemputan')); SpreadsheetApp.flush(); f.toast(teks, 'Mutqin', 20); }
+/* Kod untuk menetapkan semula kata laluan muncul dalam tab Jemputan, satu untuk setiap guru */
+function lupaKataLaluan() { semua_('Guru').forEach(function (g) { kodJemput_('RESET ' + g.pengguna); }); tunjuk_('Buka pautan di baris terakhir, lajur Pautan, di telefon anda. Guna nama pengguna yang sama dan cipta kata laluan baharu.'); }
+function jemputGuru() { kodJemput_('Guru lain'); tunjuk_('Hantar pautan di baris terakhir, lajur Pautan, kepada guru itu. Rekodnya akan disimpan dalam Sheets ini.'); }
