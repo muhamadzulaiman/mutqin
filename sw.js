@@ -1,5 +1,5 @@
 /* Mutqin: simpan app supaya boleh dibuka tanpa internet. Setiap versi ada simpanan sendiri dan tidak bercampur. */
-var VERSI='84a59fff90',NAMA='mutqin-umum-'+VERSI,FAIL=["./", "manifest.webmanifest", "ikon-192.png", "m/cari-aa18cfe411.json", "m/mts-352e3bf273.json"];
+var VERSI='96a762b45c',NAMA='mutqin-umum-'+VERSI,FAIL=["./", "manifest.webmanifest", "ikon-192.png", "m/cari-aa18cfe411.json", "m/mts-352e3bf273.json"];
 // Halaman dan data disemak dengan cap sebelum disimpan. Fail rosak atau versi lain ditolak, dan app lama kekal digunakan
 function capFail(f){if(f==='./')return VERSI;var m=/-([0-9a-f]{10})\.json$/.exec(f);return m?m[1]:''}
 function ambil(f){
